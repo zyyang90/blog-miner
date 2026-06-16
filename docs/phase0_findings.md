@@ -42,7 +42,7 @@
     "parentUuid": "...",
     "sessionId": "...",
     "timestamp": "2026-06-16T01:47:43.791Z",
-    "cwd": "/Users/yangzy/workspace/blog-miner",
+    "cwd": "/Users/yangzy/workspace/ai-session-miner",
     "entrypoint": "claude",
     "gitBranch": "main",
     "isSidechain": false,
@@ -175,9 +175,9 @@ Kimi 的 `wire.jsonl` 是一个事件流，常见 `type`：
 
 按 README 的 Phase 1，接下来需要：
 
-1. 在 `src/blog_miner/collectors/` 下实现 `ClaudeCollector` 与 `KimiCollector`
+1. 在 `src/ai_session_miner/collectors/` 下实现 `ClaudeCollector` 与 `KimiCollector`
 2. 定义 `Turn` / `Session` Pydantic 模型（参考 README 第 5 节）
 3. 实现基于 `parentUuid` 的会话主链重建（Claude）和基于 `context.append_message` 的消息重建（Kimi）
-4. 把脱敏规则抽象为可配置模块 `src/blog_miner/anonymizer.py`
+4. 把脱敏规则抽象为可配置模块 `src/ai_session_miner/anonymizer.py`
 5. 引入 SQLite 记录 `processed_sessions`，避免重复处理
-6. 命令行入口：`uv run python -m blog_miner collect`
+6. 命令行入口：`uv run python -m ai_session_miner collect`

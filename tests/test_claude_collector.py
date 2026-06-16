@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from blog_miner.collectors.claude import ClaudeCollector, _flatten_content
+from ai_session_miner.collectors.claude import ClaudeCollector, _flatten_content
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ def claude_sample(tmp_path: Path) -> Path:
             "parentUuid": None,
             "sessionId": "sess-1",
             "timestamp": "2026-06-15T10:00:00.000Z",
-            "cwd": "/Users/yangzy/workspace/blog-miner",
+            "cwd": "/Users/yangzy/workspace/ai-session-miner",
             "message": {"role": "user", "content": "hello"},
         },
         {
@@ -30,7 +30,7 @@ def claude_sample(tmp_path: Path) -> Path:
             "parentUuid": "u1",
             "sessionId": "sess-1",
             "timestamp": "2026-06-15T10:00:01.000Z",
-            "cwd": "/Users/yangzy/workspace/blog-miner",
+            "cwd": "/Users/yangzy/workspace/ai-session-miner",
             "message": {
                 "role": "assistant",
                 "content": [
@@ -45,7 +45,7 @@ def claude_sample(tmp_path: Path) -> Path:
             "parentUuid": "a1",
             "sessionId": "sess-1",
             "timestamp": "2026-06-15T10:00:02.000Z",
-            "cwd": "/Users/yangzy/workspace/blog-miner",
+            "cwd": "/Users/yangzy/workspace/ai-session-miner",
             "message": {"role": "user", "content": [{"type": "text", "text": "thanks"}]},
         },
     ]
@@ -77,7 +77,7 @@ def test_parse_claude_session(claude_sample: Path) -> None:
     assert session is not None
     assert session.tool == "claude"
     assert session.session_id == "test_session"
-    assert session.project == "/Users/yangzy/workspace/blog-miner"
+    assert session.project == "/Users/yangzy/workspace/ai-session-miner"
     assert len(session.turns) == 3
 
     # 验证 parent_uuid 链

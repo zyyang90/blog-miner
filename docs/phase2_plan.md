@@ -9,7 +9,7 @@
 
 把 Phase 1 落库的会话，经**廉价规则初筛**选出候选，再用 **LLM** 萃取为结构化笔记（主题 / 问题 / 思路 / 关键代码 / 踩坑 / 博客价值评分），缓存进 SQLite，并支持导出为 Markdown/JSON 文件。
 
-完成标准一句话：`uv run python -m blog_miner extract` 能把已采集会话萃取成结构化笔记、按 `content_hash` 增量缓存（不重复烧钱）、并可导出文件，且**送入 LLM 的内容全部经过脱敏自检**。
+完成标准一句话：`uv run python -m ai_session_miner extract` 能把已采集会话萃取成结构化笔记、按 `content_hash` 增量缓存（不重复烧钱）、并可导出文件，且**送入 LLM 的内容全部经过脱敏自检**。
 
 ### 范围内
 - 规则初筛 `prefilter`（无 LLM，便宜、确定性）
@@ -40,7 +40,7 @@
 ## 2. 交付物（目标文件树）
 
 ```
-src/blog_miner/
+src/ai_session_miner/
 ├── extractor/
 │   ├── __init__.py
 │   ├── prefilter.py       # 规则初筛：候选打分（无 LLM）
@@ -239,8 +239,8 @@ CREATE TABLE IF NOT EXISTS extracted_notes (
 ## 11. CLI（`__main__.py` 追加）
 
 ```
-uv run python -m blog_miner extract [--days N] [--min-score S] [--limit N] [--model M] [--force] [--dry-run]
-uv run python -m blog_miner export  [--min-score S] [--tool T] [--format md|json] [--out PATH]
+uv run python -m ai_session_miner extract [--days N] [--min-score S] [--limit N] [--model M] [--force] [--dry-run]
+uv run python -m ai_session_miner export  [--min-score S] [--tool T] [--format md|json] [--out PATH]
 ```
 - `extract --dry-run`：只跑初筛，打印候选与得分，**不调 LLM**（调参 + 预估成本用）。
 - `extract --limit N`：本次最多萃取 N 条候选（控成本/试跑）。
@@ -277,7 +277,7 @@ uv run python -m blog_miner export  [--min-score S] [--tool T] [--format md|json
 
 ## 14. 验收标准（Definition of Done）
 
-- [ ] `uv run python -m blog_miner extract` 跑通：初筛 → 候选 → LLM → 笔记入库。
+- [ ] `uv run python -m ai_session_miner extract` 跑通：初筛 → 候选 → LLM → 笔记入库。
 - [ ] 二次运行：未变会话全部缓存命中，**LLM 零调用**；`--force` 可强制重萃。
 - [ ] `extract --dry-run` 只打印候选与得分，不发起任何网络调用。
 - [ ] 长会话（如 921 turn）走分段，不静默截断；丢弃有 `log`。

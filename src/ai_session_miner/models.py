@@ -57,3 +57,22 @@ class Session(BaseModel):
             f"|{first_text}|{last_text}|{self.created_at.isoformat()}"
         )
         return sha256(payload.encode("utf-8")).hexdigest()
+
+
+class ExtractedNote(BaseModel):
+    """单会话萃取出的结构化笔记。"""
+
+    session_id: str
+    tool: Tool
+    project: str
+    content_hash: str  # 来源快照的指纹，用于增量缓存
+    topic: str  # 主题（一句话）
+    problem: str  # 解决的问题
+    key_insights: str  # 关键思路
+    key_code: str  # 关键代码 / 命令（可为空）
+    pitfalls: str  # 踩坑点（可为空）
+    blog_worthiness: int  # 博客价值 1–5
+    tags: list[str] = Field(default_factory=list)  # 主题标签
+    model: str  # 产出该笔记的模型标识
+    prefilter_score: float  # 初筛得分
+    extracted_at: datetime

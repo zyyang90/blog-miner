@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from blog_miner.anonymizer import (
+from ai_session_miner.anonymizer import (
     ProprietaryTerms,
     SensitiveDataLeak,
     assert_clean,

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .models import Session
+from .models import ExtractedNote, Session
 
 
 class Storage:
@@ -45,9 +45,78 @@ class Storage:
                     payload_json TEXT NOT NULL,
                     PRIMARY KEY (tool, session_id, snapshot_at)
                 );
+
+                CREATE TABLE IF NOT EXISTS extracted_notes (
+                    tool TEXT NOT NULL,
+                    session_id TEXT NOT NULL,
+                    content_hash TEXT NOT NULL,
+                    note_json TEXT NOT NULL,
+                    model TEXT,
+                    extracted_at TEXT,
+                    PRIMARY KEY (tool, session_id, content_hash)
+                );
                 """
             )
             conn.commit()
+
+    def iter_latest_sessions(self) -> list[Session]:
+        """每个 (tool, session_id) 取最新快照，反序列化为 Session。"""
+        sessions: list[Session] = []
+        with self._connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT s1.payload_json
+                FROM session_snapshots s1
+                INNER JOIN (
+                    SELECT tool, session_id, MAX(snapshot_at) AS max_at
+                    FROM session_snapshots
+                    GROUP BY tool, session_id
+                ) s2 ON s1.tool = s2.tool AND s1.session_id = s2.session_id AND s1.snapshot_at = s2.max_at
+                ORDER BY s1.snapshot_at DESC
+                """
+            ).fetchall()
+            for row in rows:
+                sessions.append(Session.model_validate_json(row["payload_json"]))
+        return sessions
+
+    def get_cached_note(self, tool: str, session_id: str, content_hash: str) -> ExtractedNote | None:
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT note_json FROM extracted_notes WHERE tool = ? AND session_id = ? AND content_hash = ?",
+                (tool, session_id, content_hash),
+            ).fetchone()
+            if row:
+                return ExtractedNote.model_validate_json(row["note_json"])
+            return None
+
+    def save_note(self, note: ExtractedNote) -> None:
+        with self._connection() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO extracted_notes (tool, session_id, content_hash, note_json, model, extracted_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    note.tool,
+                    note.session_id,
+                    note.content_hash,
+                    note.model_dump_json(),
+                    note.model,
+                    note.extracted_at.isoformat(),
+                ),
+            )
+            conn.commit()
+
+    def iter_notes(self, min_worthiness: int | None = None) -> list[ExtractedNote]:
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT note_json FROM extracted_notes ORDER BY extracted_at DESC"
+            ).fetchall()
+
+        notes = [ExtractedNote.model_validate_json(row["note_json"]) for row in rows]
+        if min_worthiness is not None:
+            notes = [n for n in notes if n.blog_worthiness >= min_worthiness]
+        return notes
 
     def save(self, session: Session) -> dict[str, Any]:
         """保存会话。返回 {'action': 'inserted'|'updated'|'skipped', ...}。"""

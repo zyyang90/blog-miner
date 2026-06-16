@@ -8,7 +8,7 @@
 
 把本机 **Claude Code CLI** 与 **Kimi Code CLI** 的会话文件，采集 → 还原为统一会话模型 → 脱敏 → 落地到 SQLite，并提供命令行入口。**本阶段不做 LLM 萃取、不做博客生成、不做飞书发布**（那是 Phase 2+）。
 
-完成标准一句话：`uv run python -m blog_miner collect` 能把最近 N 天的 Claude/Kimi 会话，去重、脱敏后存进本地 SQLite，且**脱敏自检零残留**。
+完成标准一句话：`uv run python -m ai_session_miner collect` 能把最近 N 天的 Claude/Kimi 会话，去重、脱敏后存进本地 SQLite，且**脱敏自检零残留**。
 
 ### 范围内
 
@@ -27,9 +27,9 @@
 ## 1. 交付物（目标文件树）
 
 ```
-src/blog_miner/
+src/ai_session_miner/
 ├── __init__.py
-├── __main__.py            # CLI 入口：python -m blog_miner collect
+├── __main__.py            # CLI 入口：python -m ai_session_miner collect
 ├── models.py              # Pydantic：Turn / Session
 ├── anonymizer.py          # 脱敏：正则 + 词典 + 反向校验（安全核心）
 ├── storage.py             # SQLite：processed_sessions + 会话快照
@@ -255,7 +255,7 @@ CREATE TABLE IF NOT EXISTS session_snapshots (
 ## 6. CLI（`__main__.py`）
 
 ```
-uv run python -m blog_miner collect [--days N] [--tool claude|kimi|all] [--dry-run]
+uv run python -m ai_session_miner collect [--days N] [--tool claude|kimi|all] [--dry-run]
 ```
 
 - `--days`：回溯天数，默认 7。
@@ -275,7 +275,7 @@ uv run python -m blog_miner collect [--days N] [--tool claude|kimi|all] [--dry-r
 
 ## 8. 验收标准（Definition of Done）
 
-- [ ] `uv run python -m blog_miner collect --days 7` 跑通，Claude + Kimi 都能采到会话。
+- [ ] `uv run python -m ai_session_miner collect --days 7` 跑通，Claude + Kimi 都能采到会话。
 - [ ] 二次运行同一会话被正确去重；会话变长后能追加新 snapshot。
 - [ ] 落库前所有内容经过三层脱敏 + `assert_clean`，**自检零残留**。
 - [ ] Claude `content` 为 `str` 与 `list` 两种形态都能解析。

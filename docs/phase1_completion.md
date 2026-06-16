@@ -4,7 +4,7 @@
 
 ## 验收清单
 
-- [x] `uv run python -m blog_miner collect --days 7` 跑通，Claude + Kimi 都能采到会话
+- [x] `uv run python -m ai_session_miner collect --days 7` 跑通，Claude + Kimi 都能采到会话
 - [x] 二次运行同一会话被正确去重（显示 `skipped`）
 - [x] 落库前所有内容经过三层脱敏 + `assert_clean`，**自检零残留**
 - [x] Claude `content` 为 `str` 与 `list` 两种形态都能解析
@@ -17,7 +17,7 @@
 ## 运行结果
 
 ```bash
-$ uv run python -m blog_miner collect --days 7
+$ uv run python -m ai_session_miner collect --days 7
 # 首次运行
   discovered: 23
   inserted: 23
@@ -33,13 +33,13 @@ $ uv run python -m blog_miner collect --days 7
 
 ## 关键实现
 
-### 1. 数据模型（`src/blog_miner/models.py`）
+### 1. 数据模型（`src/ai_session_miner/models.py`）
 
 - `Turn`：保留 `raw`（脱敏后） + `text` 纯文本视图
 - `Session`：含 `session_id` / `tool` / `project` / `created_at` / `turns` / `source_path` / `snapshot_at`
 - `content_hash()`：基于首尾 turn 文本 + turn 数 + 创建时间，用于去重和变化检测
 
-### 2. 脱敏模块（`src/blog_miner/anonymizer.py`）
+### 2. 脱敏模块（`src/ai_session_miner/anonymizer.py`）
 
 三层脱敏：
 
@@ -53,7 +53,7 @@ $ uv run python -m blog_miner collect --days 7
 - 移除 Phase 0 的贪婪 `<TOKEN>` 正则（`[a-zA-Z0-9]{32,}`），避免误伤 base64 / SHA / UUID
 - 专有词采用子串匹配（非整词），以捕获 `pi_taosx` 等标识符中的嵌套形式
 
-### 3. Collector（`src/blog_miner/collectors/`）
+### 3. Collector（`src/ai_session_miner/collectors/`）
 
 - `BaseCollector`：抽象 `discover` / `parse` / `collect`，为后续 Codex(SQLite) 留位
 - `ClaudeCollector`：
@@ -67,7 +67,7 @@ $ uv run python -m blog_miner collect --days 7
   - 毫秒 epoch 时间戳正确换算
   - 用 `state.json` 的 `workDir` 作为 project，缺失则回退到 `workDirKey`
 
-### 4. 存储（`src/blog_miner/storage.py`）
+### 4. 存储（`src/ai_session_miner/storage.py`）
 
 SQLite 两张表：
 
@@ -79,16 +79,16 @@ SQLite 两张表：
 - `content_hash` 未变 → `skipped`（不新增 snapshot）
 - `content_hash` 变化 → `updated`（追加新 snapshot，对抗 compact）
 
-### 5. CLI（`src/blog_miner/__main__.py`）
+### 5. CLI（`src/ai_session_miner/__main__.py`）
 
 ```bash
-uv run python -m blog_miner collect [--days N] [--tool claude|kimi|all] [--dry-run]
+uv run python -m ai_session_miner collect [--days N] [--tool claude|kimi|all] [--dry-run]
 ```
 
 ## 文件树
 
 ```
-src/blog_miner/
+src/ai_session_miner/
 ├── __init__.py
 ├── __main__.py
 ├── models.py

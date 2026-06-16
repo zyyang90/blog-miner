@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from blog_miner.collectors.kimi import KimiCollector, _flatten_content, _ms_to_datetime
+from ai_session_miner.collectors.kimi import KimiCollector, _flatten_content, _ms_to_datetime
 
 
 @pytest.fixture
 def kimi_session_dir(tmp_path: Path) -> Path:
     """构造 ~/.kimi-code/sessions/<workDirKey>/session_<id>/agents/main/wire.jsonl"""
-    session_dir = tmp_path / "sessions" / "wd_blog-miner_xxx" / "session_test-id"
+    session_dir = tmp_path / "sessions" / "wd_ai-session-miner_xxx" / "session_test-id"
     main_dir = session_dir / "agents" / "main"
     main_dir.mkdir(parents=True)
 
@@ -76,7 +76,7 @@ def kimi_session_dir(tmp_path: Path) -> Path:
 
     # state.json
     state = session_dir / "state.json"
-    state.write_text(json.dumps({"workDir": "/Users/yangzy/workspace/blog-miner"}), encoding="utf-8")
+    state.write_text(json.dumps({"workDir": "/Users/yangzy/workspace/ai-session-miner"}), encoding="utf-8")
 
     return session_dir
 
@@ -111,7 +111,7 @@ def test_parse_kimi_session(kimi_session_dir: Path) -> None:
     assert session is not None
     assert session.tool == "kimi"
     assert session.session_id == "session_test-id"
-    assert session.project == "/Users/yangzy/workspace/blog-miner"
+    assert session.project == "/Users/yangzy/workspace/ai-session-miner"
     assert len(session.turns) == 2
     assert session.turns[0].role == "user"
     assert session.turns[0].text == "hello"
@@ -154,4 +154,4 @@ def test_parse_kimi_without_state(kimi_session_dir: Path) -> None:
     wire_path = kimi_session_dir / "agents" / "main" / "wire.jsonl"
     session = collector.parse(wire_path)
     assert session is not None
-    assert session.project == "wd_blog-miner_xxx"
+    assert session.project == "wd_ai-session-miner_xxx"
