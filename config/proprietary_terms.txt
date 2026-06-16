@@ -1,0 +1,11 @@
+# 专有词词典：产品名 / 内部代号 / 客户名等，每行一个。
+# 加载时忽略空行和 # 注释行。
+#
+# 警告：匹配策略为「大小写不敏感的子串替换」。只放具体、专有的词；
+# 不要放短/常见词（如 "taos"），否则会误伤正常文本。
+taosx
+taos-xservice
+pspace-repair
+pi-dataset-filter
+taosdata
+tdengine

@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "blog-miner"
+version = "0.1.0"
+description = "自动收集 Claude / Kimi 等 agent 会话，提炼知识并生成博客草稿"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "ruff",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/blog_miner"]
