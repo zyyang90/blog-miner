@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from ..anonymizer import ProprietaryTerms, SensitiveDataLeak, assert_clean
+from ..anonymizer import ProprietaryTerms, SensitiveDataLeak, assert_clean, desensitize_text
 from ..config import CONFIG
 from ..models import ExtractedNote, Session
 from ..storage import Storage
@@ -98,6 +98,31 @@ class Extractor:
     def prefilter(self, session: Session) -> PrefilterResult:
         return score_session(session, min_score=self.min_score)
 
+    def _finalize_note(self, note: ExtractedNote) -> ExtractedNote:
+        """对 LLM 输出的笔记文本脱敏（防止模型脑补敏感词），并做最终自检。
+
+        即便输入 turn.text 已脱敏，LLM 仍可能从上下文推测并输出专有词/域名，
+        因此存库前对输出文本字段再脱敏一遍 + assert_clean，残留即抛 SensitiveDataLeak。
+        """
+        note.topic = desensitize_text(note.topic, self.terms)
+        note.problem = desensitize_text(note.problem, self.terms)
+        note.key_insights = desensitize_text(note.key_insights, self.terms)
+        note.key_code = desensitize_text(note.key_code, self.terms)
+        note.pitfalls = desensitize_text(note.pitfalls, self.terms)
+        note.tags = [desensitize_text(t, self.terms) for t in note.tags]
+        assert_clean(
+            {
+                "topic": note.topic,
+                "problem": note.problem,
+                "key_insights": note.key_insights,
+                "key_code": note.key_code,
+                "pitfalls": note.pitfalls,
+                "tags": note.tags,
+            },
+            self.terms,
+        )
+        return note
+
     def _extract_session_with_llm(
         self,
         session: Session,
@@ -136,14 +161,16 @@ class Extractor:
             parsed = self.llm.complete(render_reduce_prompt("\n\n".join(chunk_summaries)))
             self.stats.llm_calls += 1
 
-        self.progress(f"  [extracted] {session.session_id}")
-        return _parse_note(
+        note = _parse_note(
             parsed,
             session,
             content_hash,
             model=self.llm.model,
             prefilter_score=prefilter_result.score,
         )
+        note = self._finalize_note(note)
+        self.progress(f"  [extracted] {session.session_id}")
+        return note
 
     def extract_session(
         self,

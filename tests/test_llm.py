@@ -41,3 +41,59 @@ class TestRetryableClassification:
         assert client._is_retryable(FakeAPIStatusError(429, "Rate Limited"))
         assert client._is_retryable(FakeAPIStatusError(500, "Internal Server Error"))
         assert client._is_retryable(FakeAPIStatusError(503, "Service Unavailable"))
+
+
+class _FakeBackend:
+    model = "fake-model"
+
+    def invoke(self, prompt: str, system: str, temperature: float) -> str:
+        return "raw markdown"
+
+
+class TestBackendSelection:
+    def test_explicit_openai(self) -> None:
+        from ai_session_miner.extractor.llm import OpenAIBackend, select_backend
+
+        backend = select_backend(backend="openai", api_key="x")
+        assert isinstance(backend, OpenAIBackend)
+
+    def test_auto_prefers_openai_when_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from ai_session_miner.extractor import llm as llm_mod
+        from ai_session_miner.extractor.llm import OpenAIBackend, select_backend
+
+        monkeypatch.setattr(llm_mod.CONFIG, "llm_backend", "auto")
+        monkeypatch.setattr(llm_mod.CONFIG, "llm_api_key", "sk-test")
+        backend = select_backend()
+        assert isinstance(backend, OpenAIBackend)
+
+    def test_explicit_claude_uses_claude_when_available(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from ai_session_miner.extractor import llm as llm_mod
+        from ai_session_miner.extractor.llm import ClaudeCodeBackend, select_backend
+
+        monkeypatch.setattr(llm_mod, "_claude_available", lambda binary=None: True)
+        backend = select_backend(backend="claude-code")
+        assert isinstance(backend, ClaudeCodeBackend)
+
+
+class TestCompleteTextAndJson:
+    def test_complete_text_returns_raw(self) -> None:
+        from ai_session_miner.extractor.llm import LLMClient
+
+        client = LLMClient(backend=_FakeBackend())
+        assert client.complete_text("hi") == "raw markdown"
+        assert client.model == "fake-model"
+
+    def test_complete_parses_json(self) -> None:
+        from ai_session_miner.extractor.llm import LLMClient
+
+        class JsonBackend:
+            model = "fake"
+
+            def invoke(self, prompt: str, system: str, temperature: float) -> str:
+                return '{"topic": "x", "blog_worthiness": 3}'
+
+        client = LLMClient(backend=JsonBackend())
+        d = client.complete("hi")
+        assert d["topic"] == "x"

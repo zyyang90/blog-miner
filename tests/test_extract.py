@@ -173,3 +173,29 @@ def test_run_dry_run_counts_candidates(tmp_storage: Storage) -> None:
     assert stats.extracted == 0
     assert stats.llm_calls == 0
     assert len(notes) == 1
+
+
+def test_extract_sanitizes_llm_output(tmp_storage: Storage) -> None:
+    """LLM 即使从已脱敏输入脑补出专有词，存库前也必须被 _finalize_note 脱敏。"""
+    session = _make_session("s8", "Some fix with code diff. Error resolved.")
+    mock_llm = MockLLMClient(
+        responses=[
+            {
+                "topic": "TDengine 查询优化",
+                "problem": "TDengine 慢查询根因",
+                "key_insights": "用 TDengine 索引",
+                "key_code": "select * from tdengine",
+                "pitfalls": "tdengine 版本限制",
+                "blog_worthiness": 4,
+                "tags": ["TDengine"],
+            }
+        ]
+    )
+    terms = ProprietaryTerms(["tdengine"])
+    extractor = Extractor(storage=tmp_storage, llm_client=mock_llm, terms=terms, min_score=0.0)
+
+    note = extractor.extract_session(session)
+    assert note is not None
+    assert "TDengine" not in note.topic
+    assert "<TERM>" in note.topic
+    assert all("TDengine" not in t for t in note.tags)

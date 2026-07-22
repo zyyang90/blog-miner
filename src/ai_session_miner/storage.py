@@ -215,3 +215,21 @@ class Storage:
                 (tool, session_id),
             ).fetchall()
             return [dict(row) for row in rows]
+
+    def get_latest_session(self, tool: str, session_id: str) -> Session | None:
+        """取指定 (tool, session_id) 的最新快照，反序列化为 Session。
+
+        供博客成文的 --with-session（附会话 turn.text）与候选来源日期使用。
+        """
+        with self._connection() as conn:
+            row = conn.execute(
+                """
+                SELECT payload_json FROM session_snapshots
+                WHERE tool = ? AND session_id = ?
+                ORDER BY snapshot_at DESC LIMIT 1
+                """,
+                (tool, session_id),
+            ).fetchone()
+        if row is None:
+            return None
+        return Session.model_validate_json(row["payload_json"])
