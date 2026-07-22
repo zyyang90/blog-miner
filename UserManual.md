@@ -2,7 +2,7 @@
 
 从本地 Claude / Kimi 的 agent 会话里，提炼知识 → 生成博客草稿（产出线①）/ 挖掘可复用 skill（产出线②，Phase 6）。本手册讲**本地怎么用**。
 
-> 当前可用：`collect`、`extract`、`export`。`compose`（博客成文）随 **Phase 3** 落地，见文末状态表。
+> 当前可用：`collect`、`extract`、`export`、`compose`（博客成文，Phase 3 已完成）。见文末状态表。
 
 ---
 
@@ -10,7 +10,10 @@
 
 - macOS / Linux，Python ≥ 3.10
 - [`uv`](https://docs.astral.sh/uv/)（包管理 / 运行器）
-- 一个 OpenAI 兼容的 LLM（云端如 DeepSeek / Kimi，或本地 Ollama）——**仅 `extract`/`compose` 需要**，`collect` 不需要
+- 一个 LLM 后端——**仅 `extract`/`compose` 需要**，`collect` 不需要。三选一（`LLM_BACKEND` 控制，默认 `auto`）：
+  - **本机 Claude Code CLI（零成本，推荐）**：已安装并登录即可，自动启用，无需任何 key；
+  - OpenAI 兼容云端（DeepSeek / Kimi 等）；
+  - 本地 Ollama。
 
 ```bash
 # 进入项目
@@ -28,9 +31,11 @@ uv run pytest -q
 
 ## 2. 配置
 
-### 2.1 LLM 凭据（`.env`）
+### 2.1 LLM 后端（三选一，`LLM_BACKEND` 控制，默认 `auto`）
 
-复制示例并填入你的 key：
+**方案 A · 本机 Claude Code（零 key，推荐）**：本机已安装并登录 Claude Code CLI 即可，`LLM_BACKEND=auto` 自动启用——`extract`/`compose` 经 `claude -p` 调用，复用你的 Claude 订阅额度，**无需任何 API key**。初筛后只把候选会话送 LLM，已尽量省。到此即可，跳到 [2.2](#22-专有词词典重要关乎脱敏)。
+
+**方案 B · OpenAI 兼容云端 / 本地 Ollama**：复制示例并填入你的 key：
 
 ```bash
 cp .env.example .env
@@ -72,6 +77,11 @@ LLM_MODEL=deepseek-chat
 | `AI_SESSION_MINER_TERMS` | `config/proprietary_terms.txt` | 词典路径 |
 | `PREFILTER_MIN_SCORE` | `30.0` | 萃取初筛门槛 |
 | `CHUNK_TOKEN_BUDGET` / `CHUNK_SIZE` | `4000` / `2000` | 长会话分段预算 |
+| `LLM_BACKEND` | `auto` | `auto`/`openai`/`claude-code`；auto 时有 key 用 openai，否则用本机 claude |
+| `CLAUDE_BINARY` | `claude` | Claude Code 后端调用的 CLI |
+| `LLM_TIMEOUT` | `120` | LLM 调用超时（秒）；长会话萃取超时多时可调大 |
+| `COMPOSE_MIN_SCORE` | `3` | 成文候选的 blog_worthiness 门槛 |
+| `COMPOSE_EXCLUDE_TERMS` | `用户手册,...` | 成文内容导向排除词（逗号分隔） |
 
 ---
 
@@ -136,22 +146,30 @@ uv run ai-session-miner export --format json --out notes/notes.json
 
 参数：`--out <路径>`、`--format md|json`、`--min-score N`、`--tool claude|kimi`。
 
-### 步骤 4 · 成文 `compose`（Phase 3，完成后可用）
+### 步骤 4 · 成文 `compose` ✅
 
-一篇博客只写**一个主题**。流程：列出候选主题 → **你选一个方向** → 就该主题成文，落到 `drafts/`。
+一篇博客只写**一个主题**。流程：列出候选主题 → **你选一个方向** → 就该主题用 LLM 成文，落到 `drafts/`。**需要 LLM**（本机 Claude / OpenAI 兼容 / Ollama 均可）。
 
 ```bash
-# 只列候选主题（评分/来源/标签），不成文
+# 只列候选主题（评分/来源/标签/来源日期），不成文、不调 LLM
 uv run ai-session-miner compose --list
 
 # 交互选题并成文
 uv run ai-session-miner compose
 
-# 非交互直选某条
-uv run ai-session-miner compose --note <session_id>
+# 非交互直选（二选一）
+uv run ai-session-miner compose --note <session_id>     # 按会话
+uv run ai-session-miner compose --topic <关键词>        # 按主题/标签模糊匹配
+
+# 附会话正文增强细节（更细但更贵更长）
+uv run ai-session-miner compose --note <session_id> --with-session
 ```
 
+参数：`--min-score S`（blog_worthiness 门槛，默认 3）、`--tool claude|kimi|all`、`--list`、`--topic`、`--note`、`--with-session`、`--out-dir drafts`。
+
 文风要求见 README 第 12 节：单主题、第一人称、实事求是（如实写有效/没搞懂/待研究），写**分析与见解**，不写手册/功能介绍/规章，不搬运。生成的是草稿，**供你润色**。
+
+> 隐私：成文前对素材 `assert_clean`；LLM 输出的正文也会再脱敏 + 自检后落盘（防止模型从上下文脑补敏感词）。草稿在 `drafts/`（已 gitignore）。
 
 ### 步骤 5 · 发布（人工）
 
@@ -184,7 +202,9 @@ uv run ai-session-miner compose --note <session_id>
 
 ## 6. 常见问题
 
-- **`extract` 报 `LLM_API_KEY not set`**：没注入 `.env`。`set -a; source .env; set +a` 后重试；本地 Ollama 也要给个非空 key（如 `ollama`）。
+- **没有 LLM key 也能用**：本机装了 Claude Code CLI 并登录的话，`LLM_BACKEND=auto` 会自动用 `claude -p`（复用订阅），`extract`/`compose` 都能跑，无需 key。
+- **`extract` 报 `LLM_API_KEY not set`**：既没 key、本机也没 claude CLI。装好 claude CLI 登录；或 `set -a; source .env; set +a` 注入 key 后重试；本地 Ollama 也要给个非空 key（如 `ollama`）。
+- **长会话萃取 `failed` 偏多**：多为对 `claude -p` 超时。调大 `LLM_TIMEOUT`（如 300），或先用 `--limit` 小批跑。
 - **`collect` 采到 0 条**：确认 `~/.claude/projects`、`~/.kimi-code/sessions` 有最近 N 天的会话；或调大 `--days`。
 - **`failed`/`blocked` 不为 0**：脱敏自检发现残留敏感词，把对应公司词加进 `config/proprietary_terms.txt` 重跑。
 - **想省钱/试水**：`extract --dry-run`（不花钱看候选）→ `--limit 3` 小跑 → 满意再全量。会话没改不会重复扣费（缓存）。
@@ -199,7 +219,7 @@ uv run ai-session-miner compose --note <session_id>
 | `collect` | 采集 + 脱敏 + 固化快照 | ✅ 可用 |
 | `extract` | 初筛 + LLM 萃取为笔记（带缓存） | ✅ 可用 |
 | `export` | 导出笔记为 md/json | ✅ 可用 |
-| `compose` | 选题 + 单主题成文到 `drafts/` | 🚧 Phase 3 |
+| `compose` | 选题 + 单主题成文到 `drafts/` | ✅ 可用 |
 | skill 挖掘 | 会话 → `SKILL.md` → 公司仓库 | 🚧 Phase 6 |
 | 飞书发布 | 草稿 → 飞书文档 | 手动（MCP）；Phase 4 半自动 |
 

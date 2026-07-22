@@ -68,7 +68,7 @@
 | 数据模型      | Pydantic                                                              |
 | 本地数据库    | SQLite（记录已处理 session、固化会话快照、避免重复）                   |
 | 脱敏          | 正则规则集（API key / 密码 / IP / 内网域名 / token），可配置可扩展     |
-| LLM 调用      | OpenAI SDK 兼容接口，可配任意模型（Kimi / Claude / DeepSeek / 本地 Ollama） |
+| LLM 调用      | 双后端：OpenAI 兼容接口（DeepSeek / Kimi / Ollama 等），**或本机 `claude -p` headless 复用 Claude 订阅（零 key）**；`LLM_BACKEND=auto` 自动选择 |
 | Markdown 生成 | Jinja2 模板                                                          |
 | 飞书发布      | MVP：飞书 MCP 工具手动发布；后续：飞书自建应用 OpenAPI                  |
 | 定时调度      | macOS `launchd` / Linux `cron`                                        |
@@ -132,7 +132,7 @@ class Session(BaseModel):
 - 对长会话做分段总结，再合并；
 - 用评分筛选"值得写"的素材。
 
-### Phase 3：博客生成（2–3 天）
+### Phase 3：博客生成 ✅ 已完成（详见 [`docs/phase3_completion.md`](docs/phase3_completion.md)）
 
 - **一篇博客只围绕一个主题**（不做按周拼盘），结构与文风对齐第 12 节的要求与范例；
 - **生成前先由人选题**：列出候选主题（来自 Phase 2 的高分笔记），用户挑选一个方向，再就该方向成文；
@@ -152,7 +152,19 @@ class Session(BaseModel):
 ```
 
 - 草稿生成到本地 `drafts/`，供人工润色；
-- 详细实现指引见 [`docs/phase3_plan.md`](docs/phase3_plan.md)。
+- 详细实现指引见 [`docs/phase3_plan.md`](docs/phase3_plan.md)，完成报告见 [`docs/phase3_completion.md`](docs/phase3_completion.md)。
+
+**compose 用法**（完整说明见 [`UserManual.md`](UserManual.md)）：
+
+```bash
+uv run ai-session-miner compose --list                  # 列候选主题（评分/来源/tags）
+uv run ai-session-miner compose                          # 交互选题 → 单主题成文
+uv run ai-session-miner compose --topic <关键词>         # 非交互按主题直选
+uv run ai-session-miner compose --note <session_id>      # 非交互按会话直选
+uv run ai-session-miner compose --with-session           # 附会话正文增强细节（更贵）
+```
+
+> Claude Code 后端：未配 `LLM_API_KEY` 时，`extract`/`compose` 自动改走本机 `claude -p`（复用订阅），无需额外 key。
 
 ### Phase 4：飞书发布（人工确认）
 
