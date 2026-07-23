@@ -28,28 +28,31 @@ def test_small_session_single_chunk() -> None:
 
 
 def test_large_session_splits_at_turn_boundary() -> None:
-    # 每条 turn 约 500 tokens，budget 800，应切成多段
-    long_text = "word " * 2000  # ~2000 chars ~= 500 tokens
+    # 每条 turn ~250 tokens（< budget，走正常累积），6 条共 ~1500 > budget，切成多段
+    long_text = "word " * 200  # ~1000 chars ~= 250 tokens
     turns = [f"Turn {i}: {long_text}" for i in range(6)]
     session = _make_session(turns)
     chunks = chunk_session(session, token_budget=1000, chunk_size=500)
     assert len(chunks) > 1
-    # 总 turn 数守恒
+    # 正常累积切分：总 turn 数守恒（不触发超大 turn 内部切分）
     assert sum(len(c.turns) for c in chunks) == 6
     # 没有空 chunk
     assert all(c.turns for c in chunks)
 
 
-def test_no_single_turn_split() -> None:
-    # 一条超大 turn 不应被切断，而是单独成段
-    huge_turn = "x" * 10000
-    normal_turns = ["a", "b"]
-    session = _make_session([normal_turns[0], huge_turn, normal_turns[1]])
+def test_huge_turn_split_internally() -> None:
+    # 超大单 turn（超过 token_budget）应被内部切分成多段，每段不超预算太多
+    huge_turn = "x" * 10000  # ~2500 token，远超 budget 500
+    session = _make_session(["a", huge_turn, "b"])
     chunks = chunk_session(session, token_budget=500, chunk_size=500)
-    # 超大 turn 单独一段
-    assert any(len(c.turns) == 1 and c.turns[0].text == huge_turn for c in chunks)
-    # 总 turn 数守恒
-    assert sum(len(c.turns) for c in chunks) == 3
+    # 超大 turn 被切成多段（每段 turns[0] 指向同一条 turn）
+    huge_chunks = [c for c in chunks if c.turns and c.turns[0].text == huge_turn]
+    assert len(huge_chunks) > 1
+    # 每段 token 不超过预算的 2 倍（避免巨型 chunk）
+    assert all(c.estimated_tokens <= 500 * 2 for c in huge_chunks)
+    # 其余正常 turn 仍在
+    flat_texts = [t.text for c in chunks for t in c.turns]
+    assert "a" in flat_texts and "b" in flat_texts
 
 
 def test_estimate_tokens_positive() -> None:

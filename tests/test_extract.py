@@ -35,7 +35,12 @@ def _make_session(session_id: str, text: str, tool: str = "claude") -> Session:
 class MockLLMClient(LLMClient):
     """可编程 mock LLM 客户端。"""
 
-    def __init__(self, responses: list[dict[str, Any]] | None = None, fail_after: int | None = None) -> None:
+    def __init__(
+        self,
+        responses: list[dict[str, Any]] | None = None,
+        fail_after: int | None = None,
+        text_responses: list[str] | None = None,
+    ) -> None:
         # 不调用父类，避免需要真实 API key
         self.base_url = "http://mock"
         self.api_key = "mock"
@@ -43,6 +48,7 @@ class MockLLMClient(LLMClient):
         self.max_tokens = 4096
         self.timeout = 30
         self.responses = list(responses) if responses else []
+        self.text_responses = list(text_responses) if text_responses else []
         self.fail_after = fail_after
         self.call_count = 0
         self._client = None
@@ -62,6 +68,12 @@ class MockLLMClient(LLMClient):
             "blog_worthiness": 4,
             "tags": ["test"],
         }
+
+    def complete_text(self, prompt: str, system: str = "", max_retries: int = 3, temperature: float = 0.5) -> str:
+        self.call_count += 1
+        if self.text_responses:
+            return self.text_responses.pop(0)
+        return "mock 要点"
 
 
 @pytest.fixture
@@ -199,3 +211,33 @@ def test_extract_sanitizes_llm_output(tmp_storage: Storage) -> None:
     assert "TDengine" not in note.topic
     assert "<TERM>" in note.topic
     assert all("TDengine" not in t for t in note.tags)
+
+
+def test_extract_long_session_mapreduce(tmp_storage: Storage) -> None:
+    """长会话走 map-reduce：map 用 complete_text（要点文本），reduce 用 complete（JSON 笔记）。
+
+    回归：此前 map 阶段误用 complete() 强制解析 JSON，导致所有长会话必失败。
+    """
+    long_text = "We fixed a nasty bug in the connector by adding retry logic. " * 400  # ~6k token
+    session = _make_session("long1", long_text)
+    mock_llm = MockLLMClient(
+        responses=[
+            {
+                "topic": "长会话萃取主题",
+                "problem": "p",
+                "key_insights": "i",
+                "key_code": "",
+                "pitfalls": "",
+                "blog_worthiness": 4,
+                "tags": ["t"],
+            }
+        ],
+        text_responses=["片段A要点", "片段B要点", "片段C要点", "片段D要点", "片段E要点"],
+    )
+    extractor = Extractor(storage=tmp_storage, llm_client=mock_llm, min_score=0.0)
+
+    note = extractor.extract_session(session)
+    assert note is not None
+    assert note.topic == "长会话萃取主题"
+    # map 多次 + reduce 1 次 => call_count > 1，证明走了 map-reduce 而非 single-shot
+    assert mock_llm.call_count >= 2

@@ -148,15 +148,10 @@ class Extractor:
             self.progress(f"    -> map-reduce ({len(chunks)} chunks)")
             chunk_summaries: list[str] = []
             for chunk in chunks:
-                summary = self.llm.complete(render_map_prompt(chunk.text))
-                # map 阶段 LLM 返回任意 JSON/文本，提取可用字段或全文
-                summary_text = (
-                    summary.get("key_insights")
-                    or summary.get("topic")
-                    or summary.get("problem")
-                    or str(summary)
-                )
-                chunk_summaries.append(summary_text)
+                # map 阶段输出纯文本要点（MAP_PROMPT 不要求 JSON），
+                # 必须用 complete_text；若误用 complete() 强制解析 JSON 会必失败。
+                summary_text = self.llm.complete_text(render_map_prompt(chunk.text)).strip()
+                chunk_summaries.append(summary_text or "(该片段无要点)")
                 self.stats.llm_calls += 1
             parsed = self.llm.complete(render_reduce_prompt("\n\n".join(chunk_summaries)))
             self.stats.llm_calls += 1

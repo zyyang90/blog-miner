@@ -1,4 +1,4 @@
-"""长会话分段：token 预算感知，不切单条 turn。"""
+"""长会话分段：token 预算感知；超大单 turn 按段落内部切分。"""
 
 from __future__ import annotations
 
@@ -34,6 +34,33 @@ def estimate_tokens(text: str, chars_per_token: int = 4) -> int:
     return max(1, int(tokens))
 
 
+def _split_turn_text(text: str, max_tokens: int) -> list[str]:
+    """把超大 turn 文本切成多段，每段不超过约 max_tokens*3 字符。
+
+    优先在段落（双换行）边界切；单段过长时按字符硬切。
+    用于避免单条超大 turn（如巨量思考 / 检索输出）产出后端无法处理的巨型 chunk
+    （实测 claude -p 对 ~23k 字符的单次输入会 rc=1 失败）。
+    """
+    max_chars = max(1, max_tokens * 3)
+    if len(text) <= max_chars:
+        return [text]
+    pieces: list[str] = []
+    buf = ""
+    for para in text.split("\n\n"):
+        candidate = f"{buf}\n\n{para}" if buf else para
+        if len(candidate) > max_chars and buf:
+            pieces.append(buf)
+            buf = para
+        else:
+            buf = candidate
+        while len(buf) > max_chars:
+            pieces.append(buf[:max_chars])
+            buf = buf[max_chars:]
+    if buf:
+        pieces.append(buf)
+    return pieces
+
+
 def chunk_session(
     session: Session,
     token_budget: int,
@@ -67,6 +94,33 @@ def chunk_session(
     for turn in session.turns:
         turn_text = turn.text
         turn_tokens = estimate_tokens(turn_text)
+
+        # 超大单 turn（超过预算）：内部切分，避免产出后端处理不了的巨型 chunk
+        if turn_tokens > token_budget:
+            if current_turns:
+                chunks.append(
+                    Chunk(
+                        index=chunk_index,
+                        turns=current_turns,
+                        text=current_text,
+                        estimated_tokens=current_tokens,
+                    )
+                )
+                chunk_index += 1
+                current_turns = []
+                current_text = ""
+                current_tokens = 0
+            for piece in _split_turn_text(turn_text, token_budget):
+                chunks.append(
+                    Chunk(
+                        index=chunk_index,
+                        turns=[turn],
+                        text=piece,
+                        estimated_tokens=estimate_tokens(piece),
+                    )
+                )
+                chunk_index += 1
+            continue
 
         # 如果单条 turn 就超过 chunk_size，单独成段（不切断）
         if turn_tokens > chunk_size and current_turns:
